@@ -1,0 +1,799 @@
+<!--{"title":"Advanced Embedded Software","out":"AdvEmbSoft","a":"#5a36c0","b":"#c8400a","c":"#0b7370"}-->
+
+<h2>C++</h2>
+<div class="cols">
+
+<article class="bl"><h3>auto and the range-based for loop</h3>
+<p><code>auto</code> lets the compiler deduce the type (here <code>int</code>). <code>n</code> is a copy of each element in turn.</p>
+<code-block lang="cpp">
+std::vector<int> v = {7, 5, 16, 8};
+for (auto n : v) {
+  std::cout << n << " ";   // 7 5 16 8
+}
+</code-block></article>
+
+<article class="bl"><h3>std::vector: an array that can grow</h3>
+<code-block lang="cpp">
+std::vector<int> v = {7, 5, 16, 8};
+v.push_back(25);     // add at the end
+v.push_back(13);     // add at the end
+v.pop_back();        // remove the last one: 13
+std::cout << v.front();   // first: 7
+std::cout << v.back();    // last: 25
+int size = v.size();      // 5
+</code-block>
+<figure data-fig="vector"></figure></article>
+
+<article class="bl"><h3>Fixed and dynamic arrays</h3>
+<code-block lang="cpp">
+constexpr int arraySize = 30;
+int a1[arraySize] = {0};  // stack, fixed size
+int n = sizeof(a1) / sizeof(a1[0]);   // 30
+
+int* a2 = new int[arraySize];  // heap
+delete[] a2;       // new[] goes with delete[]
+a2 = nullptr;      // no dangling pointer
+
+int varSize = 5;   // only known at run time
+std::vector<int> a3(varSize);  // five zeros
+</code-block></article>
+
+<article class="bl warn"><h3>Two array traps</h3>
+<ul><li><code>int a[varSize]</code> with a run-time size is <b>not standard C++</b> (some compilers accept it). Use a <code>std::vector</code>.</li>
+<li><code>sizeof</code> counts elements only for a real array. On a pointer like <code>a2</code> it gives the size of the pointer.</li></ul></article>
+
+<article class="bl"><h3>Deep copy or shallow copy</h3>
+<figure data-fig="copy"></figure>
+<code-block lang="cpp">
+std::string s1;              // empty string
+std::string s2("Hello");     // on the stack
+std::string* s3 =
+    new std::string("World");  // on the heap
+std::string  s4 = s2;  // deep copy: own data
+std::string* s5 = s3;  // shallow: same object
+s5->at(0) = '@';       // *s3 is now "@orld"
+delete s3;             // free the object ONCE
+s3 = nullptr;
+s5 = nullptr;          // no second delete
+</code-block></article>
+
+<article class="bl warn"><h3>Never delete twice</h3>
+<p><code>s3</code> and <code>s5</code> point to the <b>same</b> object. <code>delete s3; delete s5;</code> frees it twice: undefined behaviour, often a crash. Setting <code>s3</code> to <code>nullptr</code> does not change <code>s5</code>.</p></article>
+
+<article class="bl"><h3>Global, or static global</h3>
+<code-block lang="cpp">
+int globalVariable = 9;
+static int restrictedGlobalVariable = 10;
+</code-block>
+<figure data-fig="files"></figure>
+<p><code>static</code> in front of a global variable hides it from the other files.</p></article>
+
+<article class="bl"><h3>2D array with rows of different length</h3>
+<figure data-fig="jagged"></figure>
+<code-block lang="cpp">
+char** array = new char*[base];
+for (int i = 0; i < base; i++) {
+  array[i] = new char[base - i + 1];
+  for (int j = 0; j < base - i; j++)
+    array[i][j] = '*';
+  array[i][base - i] = '\0';  // end of string
+}
+for (int i = 0; i < base; i++)
+  delete[] array[i];   // first the rows,
+delete[] array;        // then the row table
+</code-block></article>
+
+<article class="bl"><h3>The same shape with vectors</h3>
+<p>Safer and simpler: nothing to free by hand (and no <code>'\0'</code> here).</p>
+<code-block lang="cpp">
+std::vector<std::vector<char>> rows(base);
+for (int i = 0; i < base; i++)
+  rows[i] = std::vector<char>(base - i, '*');
+</code-block></article>
+
+<article class="bl"><h3>constexpr or const</h3>
+<figure data-fig="consts"></figure>
+<code-block lang="cpp">
+static constexpr uint32_t kGlobalConstantExpr = 1;
+static const uint32_t kGlobalConstant = rand();
+class ClassWithConstant {
+public:
+  static constexpr uint32_t kConstantExpr = 2;
+  static const uint32_t kConstant;
+};
+const uint32_t ClassWithConstant::kConstant
+    = kGlobalConstant * 2;  // set at start-up
+</code-block></article>
+
+<article class="bl"><h3>A class, piece by piece</h3>
+<code-block lang="cpp">
+class Point {
+public:
+  // constructors, ": _x(x)" sets the fields
+  Point() : _x(0), _y(0) { }
+  Point(float x, float y) : _x(x), _y(y) { }
+  ~Point() {  // destructor: the object dies
+    std::cout << "Point destructor called\n";
+  }
+  void move(float dx, float dy) { // method
+    _x += dx;  _y += dy;
+  }
+  float x() const { return _x; } // read only
+  float y() const { return _y; }
+  Point operator+(const Point& other) const {
+    return Point(_x + other._x, _y + other._y);
+  }
+private:
+  float _x, _y;                   // hidden data
+};
+</code-block></article>
+
+<article class="bl ex"><h3>Using Point</h3>
+<code-block lang="cpp">
+Point p(1, 2), q(3, 4);
+Point r = p + q;   // operator+: r = (4, 6)
+r.move(1, 0);      // r = (5, 6)
+// end of the block: r, q, p are destroyed,
+// the message is printed 3 times
+</code-block></article>
+
+<article class="bl"><h3>RAII: the object owns the memory</h3>
+<p><b>R</b>esource <b>A</b>cquisition <b>I</b>s <b>I</b>nitialization: the constructor takes the resource, the destructor gives it back.</p>
+<figure data-fig="raii"></figure>
+<code-block lang="cpp">
+class Buffer {
+public:
+  Buffer(size_t size)
+    : _size(size), _data(new char[size]) { }
+  ~Buffer() { delete[] _data; }
+  // no copy: _data would be freed twice
+  Buffer(const Buffer&) = delete;
+  Buffer& operator=(const Buffer&) = delete;
+private:
+  size_t _size;  char* _data;
+};
+</code-block></article>
+
+<article class="bl"><h3>Polymorphism: virtual</h3>
+<p>With <code>virtual</code>, the <b>real object</b> decides which <code>f()</code> runs, not the type of the pointer or reference.</p>
+<code-block lang="cpp">
+class Base {
+public:
+  virtual ~Base() = default;
+  virtual void f() { std::cout << "Base\n"; }
+};
+class Derived : public Base {
+public:
+  void f() override { std::cout << "Derived\n"; }
+};
+Base b;  Derived d;
+Base* bp = &b;   Base* dp = &d;
+Base& br = b;    Base& dr = d;
+</code-block>
+<figure data-fig="poly"></figure></article>
+
+<article class="bl ex"><h3>What does it print?</h3>
+<table><tr><th>Call</th><th>Prints</th><th>Why</th></tr>
+<tr><td><code>b.f()</code>, <code>br.f()</code>, <code>bp->f()</code></td><td>Base</td><td>the object is <code>b</code></td></tr>
+<tr><td><code>d.f()</code></td><td>Derived</td><td>the object is <code>d</code></td></tr>
+<tr><td><code>dr.f()</code>, <code>dp->f()</code></td><td><b>Derived</b></td><td>object <code>d</code>, <code>f</code> is virtual</td></tr>
+<tr><td><code>br.Base::f()</code></td><td>Base</td><td>the object is <code>b</code></td></tr>
+<tr><td><code>dr.Base::f()</code></td><td><b>Base</b></td><td>version named explicitly</td></tr></table>
+<p>Without <code>virtual</code>, <code>dr.f()</code> and <code>dp->f()</code> would print Base.</p></article>
+
+<article class="bl warn"><h3>Virtual destructor</h3>
+<p>If a derived object is deleted through a <code>Base*</code>, the destructor of <code>Base</code> must be <code>virtual</code>. If not, the behaviour is undefined.</p></article>
+
+<article class="bl"><h3>Raw pointer or unique_ptr</h3>
+<figure data-fig="leak"></figure>
+<code-block lang="cpp">
+void withRawPointer(bool condition) {
+  char* pArray = new char[100];
+  if (condition) return;   // memory leak!
+  delete[] pArray;
+  pArray = nullptr;
+}
+void withUniquePtr(bool condition) {
+  std::unique_ptr<char[]> p(new char[100]);
+  if (condition) return;   // freed here too
+}                          // freed here
+</code-block>
+<p><code>unique_ptr</code> is RAII ready to use: its destructor calls <code>delete[]</code> on every way out.</p></article>
+
+<article class="bl"><h3>Class templates</h3>
+<p>One pattern for many types or sizes. The compiler writes one class for each combination you use.</p>
+<figure data-fig="tmpl"></figure>
+<code-block lang="cpp">
+template <typename T> class Arithmetic {
+public:
+  Arithmetic(T a, T b) : _a(a), _b(b) { }
+  T add() const { return _a + _b; }
+  T sub() const { return _a - _b; }
+private:
+  T _a, _b;
+};
+template <typename T, uint32_t queue_sz>
+class Queue {
+public:
+  uint32_t getSize() const { return queue_sz; }
+private:
+  T array[queue_sz];  // fixed at compile time
+};
+Arithmetic<float> a2(1.5f, 2.1f); // add(): 3.6
+Queue<int, 10> intQueue;    // getSize(): 10
+</code-block></article>
+</div>
+
+<h2>Scheduling</h2>
+<div class="cols">
+
+<article class="bl"><h3>The life of one job</h3>
+<figure data-fig="timing" data-min="0.5" data-max="6" data-step="0.1" data-val="1.5" data-name="wait before start" data-out="s − a = {v}"></figure>
+<where>
+a :: arrival time: the job is ready to run (also called release time <m>r</m>)
+s :: start time: it gets the processor
+f :: finish time
+C :: computation time: processor time it needs
+D :: relative deadline: maximum time allowed after the arrival
+d :: absolute deadline: a date on the time axis, <m>d=a+D</m>
+</where></article>
+
+<article class="bl f"><h3>Three ways to measure a schedule</h3>
+<p><b>Response time</b> of a job:</p>
+<eq>\cc{f-a}</eq>
+<p><b>Maximum lateness</b> (negative = everybody is early):</p>
+<eq>L_{\max}=\max_i\,(\ca{f_i}-\cb{d_i})</eq>
+<p><b>Number of late tasks:</b></p>
+<eq>N_{\text{late}}=\sum_{i=1}^{n}\text{miss}(f_i)</eq>
+<eq>\text{miss}(f_i)=\begin{cases}0 & \text{if } \ca{f_i}\le \cb{d_i}\\ 1 & \text{otherwise}\end{cases}</eq>
+<where>
+i :: number of the task, from 1 to <m>n</m>
+f_i,\,d_i :: finish time and absolute deadline of task <m>i</m>
+\text{miss}(f_i) :: 1 if task <m>i</m> is late, 0 if it is on time
+</where></article>
+
+<article class="bl f"><h3>Processor utilization U</h3>
+<eq>U=\sum_{i=1}^{n}\ub{\frac{\ca{C_i}}{\cc{T_i}}}{share of task i}\le 1</eq>
+<where>
+U :: part of the processor time that is used (1 = 100 %)
+C_i :: computation time of task <m>i</m>
+T_i :: period of task <m>i</m>: time between two arrivals
+n :: number of periodic tasks
+</where>
+<p><b>Necessary</b> on one processor: if <m>U>1</m>, no algorithm can work. It is not always <b>sufficient</b>: the algorithm matters too.</p></article>
+
+<article class="bl warn"><h3>Which way does U move?</h3>
+<p>Longer computation <m>C_i</m> or shorter period <m>T_i</m> → <m>U</m> goes <b>up</b> → <b>harder</b> to schedule. To help: shorten the tasks or make the periods longer.</p></article>
+
+<article class="bl f"><h3>Time cyclic scheduling</h3>
+<p>The time axis is cut into equal slots. Each task is placed by hand in the slots, and the table repeats for ever.</p>
+<eq>\ca{\text{minor cycle}}=\gcd(T_1,\dots,T_n)</eq>
+<eq>\cb{\text{major cycle}}=\operatorname{lcm}(T_1,\dots,T_n)</eq>
+<where>
+\text{minor} :: length of one slot
+\text{major} :: time after which the schedule repeats
+\gcd :: greatest common divisor
+\operatorname{lcm} :: least common multiple
+T_1,\dots,T_n :: periods of the tasks
+</where>
+<p>It works if, in <b>every slot</b>, the sum of the computation times is ≤ the minor cycle. A task that is too long is split into sub-tasks.</p></article>
+
+<article class="bl ex"><h3>Bike computer: the numbers</h3>
+<table><tr><th>Task</th><th>T (ms)</th><th>C (ms)</th><th>C / T</th></tr>
+<tr><td>Speed/distance (S/D)</td><td>400</td><td>200</td><td>0.5</td></tr>
+<tr><td>Gear (G)</td><td>800</td><td>100</td><td>0.125</td></tr>
+<tr><td>Reset (R)</td><td>800</td><td>100</td><td>0.125</td></tr>
+<tr><td>Temperature (T)</td><td>1600</td><td>100</td><td>0.0625</td></tr>
+<tr><td>Display (D)</td><td>1600</td><td>300</td><td>0.1875</td></tr></table>
+<ol><li>Minor cycle = gcd = 400 ms, major cycle = lcm = 1600 ms.</li>
+<li><m>U=1</m>: possible, but with no free time at all.</li>
+<li>S/D is in every slot: 200 ms are left. Display needs 300 ms, so split it: D1 = 200 ms, D2 = 100 ms.</li></ol></article>
+
+<article class="bl ex"><h3>Bike computer: the schedule</h3>
+<figure data-fig="cyclic"></figure>
+<p>Every slot holds exactly 400 ms. S/D comes back every 400 ms, G and R every 800 ms.</p></article>
+
+<article class="bl"><h3>Cyclic schedule: good and bad</h3>
+<div class="two"><div><p><b>Advantages</b></p><ul><li>Easy to implement</li><li>Predictable</li><li>No scheduler needed</li></ul></div>
+<div><p><b>Disadvantages</b></p><ul><li>Always the same schedule</li><li>Every device must be polled all the time</li><li>Scales badly</li></ul></div></div>
+<p>Polling rate ≤ 1 / (longest delay of the loop): a slow task slows down the polling of all devices.</p></article>
+
+<article class="bl"><h3>Event-driven systems use interrupts</h3>
+<ul><li><b>Prioritize:</b> the most urgent first.</li>
+<li><b>Mask:</b> switch one off if it is not needed, or during something more important.</li>
+<li><b>Nest:</b> a higher priority can interrupt a running ISR.</li>
+<li><b>Place:</b> the vector table says where each ISR is in memory.</li></ul></article>
+
+<article class="bl"><h3>What happens during an interrupt</h3>
+<figure data-fig="irq"></figure>
+<ol><li>The current instruction is completed.</li>
+<li>The context (with the program counter, PC) is saved on the stack.</li>
+<li>The PC is loaded with the ISR address from the vector table.</li>
+<li>The ISR runs.</li>
+<li>The context is restored, the main program resumes.</li></ol>
+<p>ISR = interrupt service routine.</p></article>
+
+<article class="bl"><h3>Is the interrupt served now?</h3>
+<figure data-fig="accept"></figure></article>
+
+<article class="bl"><h3>Preemption: why, and at what price</h3>
+<p>Preempt = suspend a task for a more important one.</p>
+<div class="two"><div><p><b>Advantages</b></p><ul><li>Better response time</li><li>More processing done</li><li>Slower clock possible: less power, less money</li></ul></div>
+<div><p><b>Disadvantages</b></p><ul><li>Harder to program</li><li>More memory (one stack per task)</li><li>Shared data must be protected</li></ul></div></div></article>
+
+<article class="bl"><h3>Preemption on a timeline</h3>
+<p>The suspended task goes back to the ready queue. The most important ready task runs.</p>
+<figure data-fig="preempt"></figure></article>
+
+<article class="bl"><h3>Dynamic scheduling</h3>
+<p>The next task is chosen <b>online</b>, while the system runs, from a criterion: importance, deadline, duration, creation time...</p>
+<table><tr><th></th><th>Rate Monotonic (RM)</th><th>Earliest Deadline First (EDF)</th></tr>
+<tr><td>First</td><td>shortest period</td><td>nearest absolute deadline</td></tr>
+<tr><td>Priorities</td><td>fixed</td><td>change over time</td></tr>
+<tr><td>Best</td><td>among fixed priorities</td><td>of all, on one processor</td></tr></table>
+<p>The tests below assume periodic, independent, preemptive tasks whose deadline is the end of the period (<m>D_i=T_i</m>).</p></article>
+
+<article class="bl f"><h3>RM: schedulability test</h3>
+<eq>\ua{U=\sum_{i=1}^{n}\frac{C_i}{T_i}}{utilization}\le \ub{n\,\big(2^{1/n}-1\big)}{RM bound}</eq>
+<where>
+n :: number of tasks
+C_i,\,T_i :: computation time and period of task <m>i</m>
+</where>
+<p><b>Sufficient, not necessary.</b> Under the bound: always OK. Between the bound and 1: the test says nothing, draw the timeline.</p></article>
+
+<article class="bl f"><h3>EDF: schedulability test</h3>
+<eq>\ua{U=\sum_{i=1}^{n}\frac{C_i}{T_i}}{utilization}\le \cc{1}</eq>
+<where>
+n :: number of tasks
+C_i,\,T_i :: computation time and period of task <m>i</m>
+</where>
+<p><b>Necessary and sufficient:</b> EDF works if, and only if, <m>U\le1</m>.</p></article>
+
+<article class="bl"><h3>What the RM bound tells you</h3>
+<figure data-fig="bound"></figure>
+<p>For many tasks the bound goes down to <m>\ln 2\approx0.69</m>.</p></article>
+
+<article class="bl ex"><h3>RM and EDF on the same tasks</h3>
+<figure data-fig="rmedf" data-min="1" data-max="5" data-step="1" data-val="4" data-name="C₂" data-out="C₂ = {v}" data-dec="0"></figure>
+<where>
+\tau_1 :: "tau 1", task 1: <m>C_1=2</m>, <m>T_1=5</m>
+\tau_2 :: "tau 2", task 2: <m>C_2</m> = 4, <m>T_2=7</m>
+</where>
+<p>With <m>C_2=4</m>: <m>U=\tfrac25+\tfrac47=0.97</m>. The RM bound for 2 tasks is 0.83: no promise, and RM is late at <m>t=7</m>. EDF works because <m>U\le1</m>.</p></article>
+
+<article class="bl warn"><h3>Over the bound is not a "no"</h3>
+<p>Tasks <m>(C,T)=(2,4)</m> and <m>(2,5)</m>: <m>U=0.9>0.83</m>, but the timeline shows that RM meets every deadline.</p></article>
+</div>
+
+<h2>Concurrency and priority inversion</h2>
+<div class="cols">
+
+<article class="bl"><h3>Task, process, thread</h3>
+<figure data-fig="process"></figure>
+<ul><li><b>Task:</b> a set of program instructions.</li>
+<li><b>Process:</b> an instance of a program being executed.</li>
+<li><b>Thread:</b> basic unit of CPU use inside a process, with its own program counter, registers and stack.</li></ul></article>
+
+<article class="bl"><h3>Thread states</h3>
+<figure data-fig="states"></figure>
+<p>Waiting (or Blocked) = it needs an event or a resource. After the event, or when it is created, a thread is Ready. It goes straight to Running if its priority is higher than the running thread.</p></article>
+
+<article class="bl"><h3>Mutex: one at a time</h3>
+<figure data-fig="mutex"></figure>
+<code-block lang="cpp">
+Mutex mtx;
+mtx.lock();     // wait here if it is taken
+// critical section
+mtx.unlock();   // by the thread that locked it
+</code-block></article>
+
+<article class="bl"><h3>Semaphore: count the free places</h3>
+<p>A counter that never goes below 0. It gives access to <b>several identical</b> resources, or signals an event to another thread.</p>
+<table><tr><td><code>acquire()</code></td><td>counter − 1, waits if it is 0</td></tr>
+<tr><td><code>release()</code></td><td>counter + 1, wakes up a waiting thread</td></tr></table></article>
+
+<article class="bl ex"><h3>Buffer with 2 places</h3>
+<figure data-fig="sem" data-min="0" data-max="2" data-step="1" data-val="1" data-name="items in the buffer" data-out="{v}" data-dec="0"></figure>
+<code-block lang="cpp">
+Semaphore sem_in{2};    // free places
+Semaphore sem_out{0};   // items to read
+// producer thread
+sem_in.acquire();       // wait for a free place
+// ... write the item
+sem_out.release();      // one more item
+// consumer thread
+sem_out.acquire();      // wait for an item
+// ... read the item
+sem_in.release();       // one more free place
+</code-block></article>
+
+<article class="bl warn"><h3>A semaphore is not a mutex</h3>
+<p>With a counter of 2, two threads can be inside together. If they touch the same variable, add a mutex.</p></article>
+
+<article class="bl"><h3>Deadlock</h3>
+<p>Each task waits for something that the other one holds. Nobody ever moves again.</p>
+<figure data-fig="dead"></figure>
+<p>Simple cure: every task locks the mutexes in the <b>same order</b>.</p></article>
+
+<article class="bl"><h3>Queue and Mail</h3>
+<figure data-fig="queue"></figure>
+<p>A queue is a FIFO (first in, first out) that passes messages between threads. In Mbed OS a <b>Queue</b> carries pointers. A <b>Mail</b> also has the memory for the messages.</p></article>
+
+<article class="bl"><h3>Priority inversion: the problem</h3>
+<p>A <b>high</b>-priority task waits for a resource held by a <b>low</b>-priority task. Worse: a <b>medium</b> task that does not use the resource can run first and make the wait longer.</p>
+<p>Sources: non-preemptable sections, shared resources, synchronization and mutual exclusion.</p>
+<p>Solution: a <b>resource access protocol</b> (NPP, PIP or HLP).</p></article>
+
+<article class="bl"><h3>Inversion with and without PIP</h3>
+<figure data-fig="pip" data-min="1" data-max="6" data-step="0.5" data-val="4" data-name="length of M" data-out="{v}"></figure>
+<p>H, M, L = high, medium, low priority. Solid = inside the critical section, light = normal code. Without protocol, H waits longer when M is longer. With PIP, M has no effect on H.</p></article>
+
+<article class="bl"><h3>PIP: Priority Inheritance Protocol</h3>
+<p>A task that blocks others <b>inherits the highest priority of the tasks it blocks</b>. It gets its own priority back when it leaves the critical section.</p>
+<p><b>+</b> Medium tasks cannot preempt it.<br><b>+</b> Blocking time is bounded and can be computed.<br><b>−</b> Not deadlock free.<br><b>−</b> Chain blocking: if H needs two resources held by two lower tasks, it is blocked twice.</p></article>
+
+<article class="bl"><h3>NPP: Non-Preemptive Protocol</h3>
+<p>A task that locks a critical section gets the <b>highest priority of the system</b>, until it releases it.</p>
+<figure data-fig="npp"></figure>
+<p><b>+</b> Deadlock free, each task is blocked at most once.<br><b>+</b> Blocking ≤ the longest critical section of the lower-priority tasks.<br><b>−</b> A low task blocks high tasks, even those that never use the resource.</p></article>
+
+<article class="bl f"><h3>HLP: Highest Locker Priority protocol</h3>
+<eq>\ua{C(S)}{ceiling}=\max\{\ub{P_i}{priority} : \text{task } i \text{ uses } S\}</eq>
+<where>
+S :: a critical section (one shared resource)
+C(S) :: ceiling of <m>S</m>, calculated off-line (not a computation time)
+P_i :: priority of task <m>i</m>, here a larger number = more important
+</where>
+<p>A task that locks <m>S</m> <b>immediately</b> gets the priority <m>C(S)</m>. After <m>S</m> it goes back to the priority it had before.</p></article>
+
+<article class="bl ex"><h3>HLP: find the ceilings</h3>
+<figure data-fig="ceil"></figure>
+<p>When L locks <m>S_1</m> it runs with priority 2: M must wait, but H can still preempt. With NPP, H would wait too.</p></article>
+
+<article class="bl"><h3>NPP, PIP and HLP compared</h3>
+<table><tr><th></th><th>NPP</th><th>PIP</th><th>HLP</th></tr>
+<tr><td>Chain blocking</td><td>no</td><td><b>yes</b></td><td>no</td></tr>
+<tr><td>Unnecessary blocking</td><td>yes</td><td>limited</td><td>yes</td></tr>
+<tr><td>Blocked when?</td><td>at arrival</td><td>at access</td><td>at arrival</td></tr>
+<tr><td>Prevents deadlock</td><td>yes</td><td><b>no</b></td><td>yes</td></tr>
+<tr><td>Transparent</td><td>yes</td><td>yes</td><td><b>no</b></td></tr>
+<tr><td>Implementation</td><td>easy</td><td>medium</td><td>medium</td></tr></table>
+<p><b>Transparent</b> = the programmer has nothing to declare. HLP needs to know who uses what, to compute <m>C(S)</m>.</p></article>
+</div>
+
+<h2>Memory</h2>
+<div class="cols">
+
+<article class="bl"><h3>Memory hierarchy</h3>
+<figure data-fig="pyr"></figure></article>
+
+<article class="bl"><h3>Where should I put my data?</h3>
+<figure data-fig="choose"></figure>
+<p>Always the most restrictive scope. Use the heap with care.</p></article>
+
+<article class="bl"><h3>const, volatile, static</h3>
+<table><tr><th>Word</th><th>Meaning</th></tr>
+<tr><td><code>const</code></td><td>The program never writes it after initialization. If the value is known at compile time it can stay in ROM and save RAM.</td></tr>
+<tr><td><code>volatile</code></td><td>It can change outside the normal program flow (ISR, hardware register). The compiler must really read it each time.</td></tr>
+<tr><td><code>static</code> in a function</td><td>Keeps its value between two calls.</td></tr>
+<tr><td><code>static</code> in a class</td><td>One field shared by all objects, for the whole program.</td></tr></table></article>
+
+<article class="bl"><h3>volatile and static in code</h3>
+<code-block lang="cpp">
+volatile bool ready = false;
+void isr() { ready = true; }  // set by an ISR
+void waitReady() { while (!ready) { } }
+
+int count() {
+  static int n = 0;    // set only once
+  return ++n;          // 1, then 2, then 3...
+}
+</code-block></article>
+
+<article class="bl"><h3>The three parts of the RAM</h3>
+<figure data-fig="ram"></figure>
+<ul><li><b>Static data:</b> global and static variables.</li>
+<li><b>Stack:</b> local variables, function parameters, registers saved during exceptions.</li>
+<li><b>Heap:</b> blocks reserved with <code>malloc()</code>, <code>calloc()</code> or <code>new</code>.</li></ul></article>
+
+<article class="bl"><h3>RAM with an RTOS</h3>
+<figure data-fig="rtos"></figure>
+<p>Every thread has its own stack. All threads share the heap.</p></article>
+
+<article class="bl"><h3>Integer types (32-bit ARM)</h3>
+<table><tr><th>Type</th><th>Bytes</th><th>Signed</th><th>Unsigned</th></tr>
+<tr><td><code>int8_t</code>, <code>char</code></td><td>1</td><td>−128 to 127</td><td>0 to 255</td></tr>
+<tr><td><code>int16_t</code>, <code>short</code></td><td>2</td><td>−32 768 to 32 767</td><td>0 to 65 535</td></tr>
+<tr><td><code>int32_t</code>, <code>int</code>, <code>long</code></td><td>4</td><td>−2 147 483 648 to 2 147 483 647</td><td>0 to 4 294 967 295</td></tr>
+<tr><td><code>int64_t</code>, <code>long long</code></td><td>8</td><td><m>-2^{63}</m> to <m>2^{63}-1</m></td><td>0 to <m>2^{64}-1</m></td></tr></table>
+<p>Unsigned names: <code>uint8_t</code>, <code>uint16_t</code>... Half word = 2 bytes, word = 4, double word = 8.</p>
+<p>A plain <code>char</code> is signed or not depending on the compiler (usually <b>unsigned</b> on ARM). For numbers, write <code>int8_t</code> or <code>uint8_t</code>.</p></article>
+
+<article class="bl"><h3>Other types (32-bit ARM)</h3>
+<table><tr><th>Type</th><th>Bytes</th><th>Range</th></tr>
+<tr><td><code>float</code></td><td>4</td><td><m>\pm3.4\cdot10^{38}</m></td></tr>
+<tr><td><code>double</code>, <code>long double</code></td><td>8</td><td><m>\pm1.8\cdot10^{308}</m></td></tr>
+<tr><td>pointer</td><td>4</td><td>0x00000000 to 0xFFFFFFFF</td></tr>
+<tr><td><code>enum</code></td><td>1, 2 or 4</td><td>smallest type that fits</td></tr>
+<tr><td><code>bool</code> (<code>_Bool</code> in C)</td><td>1</td><td>true or false</td></tr>
+<tr><td><code>wchar_t</code></td><td>2 or 4</td><td>depends on the compiler</td></tr></table></article>
+
+<article class="bl"><h3>Where does each line of code go?</h3>
+<figure data-fig="store"></figure>
+<p>The pointer <code>array</code> is on the <b>stack</b>, the 128 bytes it points to are on the <b>heap</b>. The value 31 is kept in flash: the startup code copies it into <code>d</code> and sets <code>a</code>, <code>b</code> to 0.</p></article>
+</div>
+
+<h2>Bootloader</h2>
+<div class="cols">
+
+<article class="bl"><h3>What it is</h3>
+<p>A small program in <b>non-volatile</b> memory that runs first after power-on or reset. It loads the operating system or the application and starts it.</p>
+<p><b>Main purpose:</b> update the firmware without special hardware (no JTAG programmer).</p></article>
+
+<article class="bl"><h3>Two programs in the flash</h3>
+<figure data-fig="flash"></figure>
+<p>An update replaces only the application. The bootloader stays, so the device can still start and try again.</p></article>
+
+<article class="bl"><h3>From reset to application</h3>
+<figure data-fig="boot"></figure></article>
+</div>
+
+<script>
+const SOFT = '#55554f', LT = '&lt;', GT = '&gt;';
+// monospace text, left aligned
+const M = (x, y, s, color = INK, z = 13) => `<text x="${x}" y="${y}" fill="${color}" style="font:700 ${z}px Consolas,monospace">${s}</text>`;
+// box with light fill and coloured border
+const cell = (x, y, w, h, s, color = A) => rect(x, y, w, h, color, .16) + `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="none" stroke="${color}" stroke-width="1.6"/>` + String(s).split('\n').map((t, i, l) => T(x + w / 2, y + h / 2 + 4.5 + (i - (l.length - 1) / 2) * 15, t)).join('');
+const line = (p, color = INK, k = 'thin') => L(p, color, k);
+const dim = (x1, x2, y, s, color) => arrow(x1, y, x2, y, color, 'thin', true) + T((x1 + x2) / 2, y - 6, s, 'm', color);
+
+FIG.vector = () => svg(104, 'The vector after two push_back and one pop_back',
+  [7, 5, 16, 8].map((v, i) => cell(20 + i * 48, 28, 44, 32, v)).join('') + cell(212, 28, 44, 32, 25, C)
+  + `<rect x="260" y="28" width="44" height="32" rx="3" fill="none" stroke="${B}" stroke-width="2" stroke-dasharray="5 4"/>` + T(282, 48.5, 13, 'm', B)
+  + T(42, 18, 'front()') + T(234, 18, 'back()', 'm', C)
+  + line([[20, 68], [20, 74], [256, 74], [256, 68]], SOFT) + T(138, 93, 'size() = 5', 'm', SOFT) + T(268, 78, 'pop_back()', '', B));
+
+FIG.copy = () => svg(172, 'Deep copy has its own data, shallow copy points to the same object',
+  rect(2, 2, 206, 168, GREY, .13) + rect(226, 2, 132, 168, GREY, .13) + T(12, 18, 'stack', '', SOFT) + T(348, 18, 'heap', 'e', SOFT)
+  + T(34, 47, 's2', 'e') + cell(42, 28, 74, 28, 'Hello', C) + T(34, 81, 's4', 'e') + cell(42, 62, 74, 28, 'Hello', C) + T(124, 81, 'own copy', '', C)
+  + T(34, 121, 's3', 'e') + cell(42, 102, 74, 28, 'pointer') + T(34, 155, 's5', 'e') + cell(42, 136, 74, 28, 'pointer', B)
+  + box(246, 118, 94, 32, '@orld') + arrow(116, 116, 246, 128, A) + arrow(116, 150, 246, 140, B) + T(293, 106, 'one object'));
+
+FIG.jagged = () => {
+  let s = T(26, 20, 'array', 'm') + cell(6, 28, 40, 28, '•') + arrow(46, 42, 84, 42);
+  for (let i = 0; i < 3; i++) {
+    const y = 28 + i * 31; s += cell(84, y, 40, 28, '•') + arrow(124, y + 14, 170, y + 14);
+    for (let j = 0; j <= 3 - i; j++) s += cell(170 + j * 31, y, 28, 28, j < 3 - i ? '*' : '\\0', j < 3 - i ? A : B);
+  }
+  return svg(122, 'Table of row pointers, each row has its own length', s + T(104, 20, 'char*') + T(248, 20, 'char, base = 3'));
+};
+
+FIG.files = () => svg(130, 'A static global variable is visible in its own file only',
+  rect(4, 22, 156, 104, A, .12) + rect(206, 22, 150, 104, C, .12) + T(82, 15, 'a.cpp') + T(281, 15, 'b.cpp')
+  + box(14, 34, 136, 32, 'globalVariable') + box(14, 82, 136, 32, 'static restricted…', B)
+  + arrow(150, 50, 216, 50, A) + cell(216, 34, 130, 32, 'extern: OK', C)
+  + line([[150, 98], [178, 98]], B) + line([[172, 90], [188, 106]], B, '') + line([[188, 90], [172, 106]], B, '') + T(281, 103, 'not visible', 'm', B));
+
+FIG.consts = () => svg(96, 'constexpr is fixed by the compiler, const may be fixed when the program starts',
+  cell(4, 26, 104, 40, 'compiler') + arrow(108, 46, 134, 46) + cell(134, 26, 104, 40, 'start-up', B) + arrow(238, 46, 264, 46) + cell(264, 26, 92, 40, 'running', GREY)
+  + T(56, 16, 'constexpr', 'm', A) + T(186, 16, 'const = rand()', 'm', B) + T(56, 84, 'value known', 'm', A) + T(186, 84, 'value computed', 'm', B) + T(310, 84, 'read only', 'm', SOFT));
+
+FIG.poly = () => svg(118, 'Both pointers have the type Base*, but the objects are different',
+  cell(6, 18, 94, 34, 'bp, br', GREY) + cell(6, 72, 94, 34, 'dp, dr', GREY) + T(53, 66, 'type: Base', 'm', SOFT)
+  + arrow(100, 35, 196, 35, C) + arrow(100, 89, 196, 89, A)
+  + box(196, 18, 158, 34, 'b : Base, own f()', C) + box(196, 72, 158, 34, 'd : Derived, own f()'));
+
+FIG.raii = () => svg(88, 'The memory lives exactly as long as the object',
+  axis('M10 78H350') + T(40, 14, '{', 'm') + T(300, 14, '}', 'm') + rect(40, 22, 260, 22, A) + T(170, 37.5, 'Buffer object', 'm', '#fff')
+  + rect(40, 48, 260, 22, C) + T(170, 63.5, 'heap memory', 'm', '#fff') + line([[40, 20], [40, 78]], INK, 'thin dash') + line([[300, 20], [300, 78]], INK, 'thin dash')
+  + T(50, 14, 'constructor: new[]', '') + T(290, 14, 'destructor: delete[]', 'e') + T(350, 72, 'time', 'e', SOFT));
+
+FIG.leak = () => svg(108, 'After an early return the raw memory is lost, the unique_ptr memory is freed',
+  T(6, 45, 'raw', '') + T(6, 85, 'unique', '') + rect(60, 28, 130, 26, A) + T(125, 45.5, 'memory', 'm', '#fff')
+  + rect(190, 28, 160, 26, B) + T(270, 45.5, 'lost: never freed', 'm', '#fff')
+  + rect(60, 68, 130, 26, A) + T(125, 85.5, 'memory', 'm', '#fff') + T(200, 85.5, 'freed by destructor', '', C)
+  + line([[190, 20], [190, 104]], INK, 'thin dash') + T(190, 13, 'return'));
+
+FIG.tmpl = () => svg(104, 'The compiler makes one class for each set of parameters',
+  box(4, 32, 118, 42, 'template\nQueue' + LT + 'T, size' + GT) + arrow(122, 44, 196, 20) + arrow(122, 53, 196, 53) + arrow(122, 62, 196, 86)
+  + cell(196, 4, 158, 28, 'Queue' + LT + 'int, 10' + GT, C) + cell(196, 38, 158, 28, 'Queue' + LT + 'int, 20' + GT, C) + cell(196, 72, 158, 28, 'Queue' + LT + 'char, 8' + GT, C));
+
+FIG.timing = w => {
+  const X = t => 18 + t * 27, a = 1, s = a + w, f = s + 4, d = 9, L_ = f - d, late = L_ > 0.001, col = late ? B : C, mid = Math.min(Math.max((X(f) + X(d)) / 2, 92), 268);
+  return svg(218, 'Arrival, start, finish and deadline of a job',
+    axis('M6 112H346') + T(354, 128, 'time', 'e', SOFT) + line([[X(d), 26], [X(d), 112]], B) + rect(X(s), 82, X(f) - X(s), 30, A) + T((X(s) + X(f)) / 2, 101.5, 'C', 'm', '#fff')
+    + line([[X(a), 26], [X(a), 152]], INK) + line([[X(s), 74], [X(s), 112]], INK) + line([[X(f), 74], [X(f), 152]], INK)
+    + dim(X(a), X(d), 42, 'D', B) + T(X(d), 20, 'd', 'm', B) + T(X(a), 20, 'a') + T(X(s), 68, 's') + T(X(f), 68, 'f')
+    + arrow(X(a), 146, X(f), 146, SOFT, 'thin', true) + T(Math.min((X(a) + X(f)) / 2 + 6, 170), 166, 'response time f − a = ' + nf(f - a, 1), 'm', SOFT)
+    + (Math.abs(L_) > .4 ? arrow(X(d), 192, X(f), 192, col) : '') + line([[X(d), 112], [X(d), 197]], B, 'thin dash')
+    + T(mid, 212, `lateness f − d = ${L_ < 0 ? '−' : ''}${nf(Math.abs(L_), 1)}: ${late ? 'late' : 'on time'}`, 'm', col));
+};
+
+FIG.cyclic = () => {
+  const X = t => 14 + t * .205; let t = 0, s = '';
+  for (const [n, c, col] of [['S/D', 200, A], ['D1', 200, B], ['S/D', 200, A], ['G', 100, C], ['R', 100, GREY], ['S/D', 200, A], ['D2', 100, B], ['T', 100, INK], ['S/D', 200, A], ['G', 100, C], ['R', 100, GREY]]) {
+    s += rect(X(t) + .7, 48, c * .205 - 1.4, 34, col) + T(X(t + c / 2), 69.5, n, 'm', '#fff'); t += c;
+  }
+  for (let k = 0; k <= 4; k++) s += line([[X(k * 400), 40], [X(k * 400), 88]]) + T(X(k * 400), 103, k * 400);
+  return svg(146, 'Cyclic schedule of the bike computer over 1600 ms', s + dim(X(0), X(400), 28, 'minor: 400 ms', A) + dim(X(600), X(1400), 28, 'G to G: 800 ms', C) + dim(X(0), X(1600), 134, 'major cycle: 1600 ms, then repeat', B));
+};
+
+FIG.irq = () => svg(136, 'The main program stops, the ISR runs, the main program resumes',
+  T(4, 47, 'main', '') + T(4, 107, 'ISR', '') + rect(44, 30, 86, 26, A) + rect(268, 30, 86, 26, A) + rect(164, 90, 70, 26, B)
+  + T(87, 47.5, 'program', 'm', '#fff') + T(311, 47.5, 'program', 'm', '#fff') + T(199, 107.5, '4  run', 'm', '#fff')
+  + arrow(108, 6, 108, 29, B) + T(100, 15, 'interrupt', 'e', B) + T(136, 24, '1  finish instruction', '')
+  + arrow(131, 57, 163, 89) + arrow(235, 89, 267, 57)
+  + T(136, 80, '2  save', 'e') + T(136, 95, '3  vector', 'e') + T(262, 80, '5  restore', '')
+  + axis('M44 126H354') + T(354, 122, 'time', 'e', SOFT));
+
+FIG.accept = () => {
+  const dia = (cx, cy, w, h, s) => { const p = [[cx, cy - h], [cx + w, cy], [cx, cy + h], [cx - w, cy]]; return P(p, A) + L([...p, p[0]], A, 'thin') + s.split('\n').map((t, i, l) => T(cx, cy + 4.5 + (i - (l.length - 1) / 2) * 15, t)).join(''); };
+  return svg(286, 'Decision steps before an interrupt is served',
+    cell(24, 2, 162, 26, 'interrupt: flag is set', GREY) + arrow(105, 28, 105, 44) + dia(105, 78, 84, 34, 'Is it\nenabled?')
+    + arrow(189, 78, 232, 78) + T(208, 71, 'no') + cell(232, 56, 124, 44, 'nothing now,\nflag stays set', B)
+    + arrow(105, 112, 105, 132) + T(113, 126, 'yes', '') + dia(105, 182, 102, 50, 'ISR of equal or\nhigher priority\nrunning?')
+    + arrow(207, 182, 232, 182) + T(217, 172, 'yes') + cell(232, 160, 124, 44, 'wait until that\nISR ends', B)
+    + arrow(105, 232, 105, 257) + T(113, 248, 'no', '') + line([[294, 204], [294, 270], [212, 270]]) + arrow(216, 270, 202, 270)
+    + box(8, 257, 194, 27, 'finish instruction, run ISR', C));
+};
+
+FIG.preempt = () => {
+  const X = t => 96 + t * 32, bar = (y, a, b, col) => rect(X(a), y, X(b) - X(a), 26, col);
+  let s = ''; [['A  (low)', A], ['B  (medium)', C], ['C  (high)', B]].forEach(([n, col], i) => { s += axis(`M88 ${36 + i * 42}H354`) + T(4, 29 + i * 42, n, '', col); });
+  return svg(144, 'B preempts A, then C preempts B', s + bar(10, 0, 2, A) + bar(52, 2, 3, C) + bar(94, 3, 5, B) + bar(52, 5, 6, C) + bar(10, 6, 7.8, A)
+    + arrow(X(2), 36, X(2), 52) + arrow(X(3), 78, X(3), 94) + arrow(X(5), 94, X(5), 78) + arrow(X(6), 52, X(6), 36)
+    + T(X(4), 27, 'A waits, ready', 'm', SOFT) + T(354, 138, 'time', 'e', SOFT));
+};
+
+// one-processor schedule, unit steps. alg: 'RM' or 'EDF'
+const plan = (ts, alg, H) => {
+  const jobs = [], run = [], miss = [];
+  for (let t = 0; t < H; t++) {
+    jobs.forEach(j => { if (j.d === t) miss.push([j.i, t]); });
+    ts.forEach(([c, p], i) => { if (t % p === 0) jobs.push({ i, c, a: t, d: t + p }); });
+    jobs.sort((x, y) => alg === 'RM' ? ts[x.i][1] - ts[y.i][1] || x.a - y.a : x.d - y.d || x.i - y.i);
+    run.push(jobs.length ? jobs[0].i : -1);
+    if (jobs.length && --jobs[0].c === 0) jobs.shift();
+  }
+  jobs.forEach(j => { if (j.d === H) miss.push([j.i, H]); });
+  return { run, miss };
+};
+FIG.rmedf = c2 => {
+  const ts = [[2, 5], [c2, 7]], H = 35, X = t => 34 + t * 9.1, U = 2 / 5 + c2 / 7, col = [A, B]; let s = '';
+  ['RM', 'EDF'].forEach((alg, k) => {
+    const y0 = 28 + k * 104, { run, miss } = plan(ts, alg, H);
+    s += T(4, y0 - 12, alg === 'RM' ? 'RM: τ₁ always first' : 'EDF: nearest deadline first', '')
+      + (miss.length ? T(356, y0 - 12, `τ${miss[0][0] ? '₂' : '₁'} late at t = ${miss[0][1]}`, 'e', B) : T(356, y0 - 12, 'all on time', 'e', C));
+    ts.forEach(([, p], i) => {
+      const y = y0 + i * 34; s += T(26, y + 20, i ? 'τ₂' : 'τ₁', 'e', col[i]) + axis(`M${X(0)} ${y + 26}H${X(H)}`);
+      for (let t = 0; t < H;) { let e = t; while (e < H && run[e] === run[t]) e++; if (run[t] === i) s += rect(X(t) + .5, y + 6, X(e) - X(t) - 1, 20, col[i]); t = e; }
+      for (let t = 0; t <= H; t += p) s += line([[X(t), y - 2], [X(t), y + 26]], INK);
+    });
+    if (miss.length) { const [i, t] = miss[0]; s += `<circle cx="${X(t)}" cy="${y0 + i * 34 + 16}" r="10" fill="none" stroke="${INK}" stroke-width="3"/>`; }
+  });
+  return svg(222, 'Rate monotonic and earliest deadline first timelines', s + T(X(0), 217, '0') + T(X(H), 217, '35', 'e') + T(X(17.5), 217, `U = ${nf(U)}, vertical lines = deadlines`, 'm', SOFT));
+};
+
+FIG.bound = () => {
+  const X = n => 44 + (n - 1) * 33, Y = u => 208 - (u - .6) * 380, b = n => n * (2 ** (1 / n) - 1), c = seq(1, 10, 90, n => [X(n), Y(b(n))]);
+  return svg(232, 'The RM bound falls from 1 to 0.69 when the number of tasks grows',
+    P([[X(1), Y(1)], [X(10), Y(1)], [X(10), 8], [X(1), 8]], B) + P([...c, [X(10), 208], [X(1), 208]], C) + P([...c, [X(10), Y(1)]], GREY)
+    + L([[X(1), Y(1)], [X(10), Y(1)]], B) + L(c, C) + seq(1, 10, 9, n => D(X(n), Y(b(n)), 4.5, C)).join('')
+    + axis('M44 8V208H350') + T(38, Y(1) + 5, '1', 'e') + T(X(2) - 6, Y(b(2)) + 18, '0.83', 'm', C) + T(X(3) - 2, Y(b(3)) + 19, '0.78', 'm', C) + T(X(10), Y(b(10)) + 19, '0.72', 'e', C)
+    + T(210, 35, 'impossible: U > 1', 'm', B) + T(240, 100, 'test says nothing', 'm', SOFT) + T(210, 199, 'RM always works', 'm', C)
+    + [1, 2, 3, 5, 10].map(n => T(X(n), 224, n)).join('') + T(X(7.5), 224, 'n tasks', 'm', SOFT) + T(30, 20, 'U', 'e'));
+};
+
+FIG.process = () => {
+  let s = `<rect x="2" y="2" width="356" height="190" rx="6" fill="none" stroke="${INK}" stroke-width="2"/>` + T(12, 20, 'process', '') + T(348, 20, 'shared by all threads', 'e', C)
+    + ['code', 'global data', 'heap'].map((t, i) => box(12 + i * 114, 28, 108, 28, t, C)).join('');
+  for (let i = 0; i < 3; i++) s += rect(12 + i * 114, 68, 108, 116, A, .1) + T(66 + i * 114, 84, 'thread ' + (i + 1), 'm', A) + ['stack', 'registers', 'prog. counter'].map((t, k) => box(18 + i * 114, 92 + k * 30, 96, 26, t)).join('');
+  return svg(194, 'Threads share code, global data and heap but have their own stack, registers and program counter', s);
+};
+
+FIG.states = () => {
+  const circ = (x, y, s, col) => D(x, y, 36, col) + T(x, y + 4.5, s, 'm', '#fff');
+  // arrow between two circles, shifted sideways by o
+  const link = (p, q, o) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]), u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l], n = [-u[1] * o, u[0] * o], k = 37; return arrow(p[0] + u[0] * k + n[0], p[1] + u[1] * k + n[1], q[0] - u[0] * k + n[0], q[1] - u[1] * k + n[1]); };
+  const R = [60, 54], W = [300, 54], N = [180, 194];
+  return svg(302, 'States of a thread: ready, running, waiting, inactive',
+    rect(2, 2, 356, 250, C, .1) + T(180, 20, 'active threads', 'm', SOFT) + arrow(262, 54, 98, 54) + T(180, 47, 'event occurs')
+    + link(R, N, -8) + link(N, R, -8) + link(W, N, 8) + link(N, W, 8)
+    + T(122, 98, 'scheduled', '') + T(226, 128, 'event occurs', 'e') + T(136, 168, 'preempted', 'e') + T(226, 168, 'wait', '')
+    + `<ellipse cx="180" cy="278" rx="172" ry="21" fill="${GREY}"/>` + T(180, 283, 'Inactive', 'm', '#fff')
+    + arrow(40, 266, 40, 85) + arrow(54, 90, 54, 264) + T(62, 226, 'create ↑', '') + T(62, 242, 'terminate ↓', '')
+    + arrow(172, 258, 172, 230) + arrow(188, 230, 188, 258) + T(198, 236, 'create ↑', '') + T(198, 250, 'terminate ↓', '')
+    + arrow(316, 88, 316, 265) + T(308, 215, 'terminate', 'e')
+    + circ(...R, 'Ready', C) + circ(...W, 'Waiting', B) + circ(...N, 'Running', A));
+};
+
+FIG.mutex = () => {
+  const X = t => 72 + t * 34, bar = (y, a, b, col, op) => rect(X(a), y, X(b) - X(a), 26, col, op);
+  return svg(128, 'Thread 2 waits until thread 1 unlocks the mutex',
+    T(4, 45, 'thread 1', '', A) + T(4, 97, 'thread 2', '', C) + axis('M66 54H354') + axis('M66 106H354')
+    + bar(28, 0, 1, A, .3) + bar(28, 1, 3, A) + bar(28, 4, 5.4, A) + bar(80, 3, 4, C, .3) + bar(80, 5.4, 7.4, C) + bar(80, 7.4, 8.2, C, .3)
+    + line([[X(4), 93], [X(5.4), 93]], C, 'dash') + T(X(4.7), 76, 'waits', 'm', C) + T(X(2), 45.5, 'inside', 'm', '#fff') + T(X(4.7), 45.5, 'inside', 'm', '#fff') + T(X(6.4), 97.5, 'inside', 'm', '#fff')
+    + T(X(1), 20, 'lock') + T(X(5.4), 20, 'unlock') + arrow(X(5.4), 54, X(5.4), 79) + T(354, 122, 'time', 'e', SOFT));
+};
+
+FIG.sem = k => svg(128, 'Producer and consumer share a buffer with two places',
+  box(2, 30, 86, 44, 'producer', A) + box(272, 30, 86, 44, 'consumer', C) + arrow(88, 52, 122, 52) + arrow(238, 52, 272, 52)
+  + [0, 1].map(i => (i >= 2 - k ? box(122 + i * 58, 30, 56, 44, 'item', B) : cell(122 + i * 58, 30, 56, 44, 'free', GREY))).join('') + T(180, 20, 'buffer')
+  + T(4, 100, `sem_in = ${2 - k}`, '', A) + T(356, 100, `sem_out = ${k}`, 'e', C)
+  + T(4, 118, k === 2 ? 'producer waits' : 'may write', '', k === 2 ? B : SOFT) + T(356, 118, k === 0 ? 'consumer waits' : 'may read', 'e', k === 0 ? B : SOFT));
+
+FIG.dead = () => svg(158, 'Task A holds mutex 1 and waits for mutex 2, task B holds mutex 2 and waits for mutex 1',
+  box(4, 60, 74, 38, 'task A') + box(282, 60, 74, 38, 'task B', C) + cell(138, 6, 84, 34, 'mutex 1', B) + cell(138, 118, 84, 34, 'mutex 2', B)
+  + arrow(138, 23, 50, 59, A) + arrow(50, 99, 138, 135, A) + arrow(222, 135, 310, 99, C) + arrow(310, 59, 222, 23, C)
+  + T(94, 32, 'held by', 'e') + T(88, 135, 'waits for', 'e') + T(272, 135, 'held by', '') + T(266, 32, 'waits for', ''));
+
+FIG.queue = () => svg(82, 'Messages leave the queue in the order they arrived',
+  box(2, 24, 70, 36, 'thread 1') + box(288, 24, 70, 36, 'thread 2', C) + arrow(72, 42, 104, 42) + arrow(256, 42, 288, 42)
+  + ['m4', 'm3', 'm2', 'm1'].map((m, i) => cell(104 + i * 38, 24, 36, 36, m, B)).join('') + T(123, 76, 'last in') + T(237, 76, 'first out'));
+
+// three priority lanes. segs: [lane 0 H / 1 M / 2 L, start, end, critical?]
+const lanes = (y, X, segs, end) => ['H', 'M', 'L'].map((n, i) => T(4, y + 17 + i * 27, n, '', [B, SOFT, A][i]) + axis(`M20 ${y + 22 + i * 27}H${X(end)}`)).join('')
+  + segs.map(([i, a, b, cs]) => rect(X(a) + .5, y + 3 + i * 27, X(b) - X(a) - 1, 19, [B, GREY, A][i], cs ? 1 : i === 1 ? .6 : .32)).join('');
+const wait = (y, X, a, b, s) => line([[X(a) + 2, y + 13], [X(b) - 2, y + 13]], B, 'thin dash') + T((X(a) + X(b)) / 2, y - 2, s, 'm', B);
+FIG.pip = m => {
+  const X = t => 22 + t * 23.6, y1 = 32, y2 = 152, n = nf(2 + m, 1).replace('.0', '');
+  return svg(248, 'Priority inversion without protocol and with priority inheritance',
+    T(4, 13, 'No protocol', '') + lanes(y1, X, [[2, 0, 1], [2, 1, 2, 1], [0, 2, 3], [2, 3, 4, 1], [1, 4, 4 + m], [2, 4 + m, 5 + m, 1], [0, 5 + m, 6 + m, 1], [0, 6 + m, 7 + m], [2, 7 + m, 8 + m]], 14.2) + wait(y1, X, 3, 5 + m, `H waits ${n}`)
+    + T(4, 133, 'With PIP', '') + lanes(y2, X, [[2, 0, 1], [2, 1, 2, 1], [0, 2, 3], [2, 3, 5, 1], [0, 5, 6, 1], [0, 6, 7], [1, 7, 7 + m], [2, 7 + m, 8 + m]], 14.2) + wait(y2, X, 3, 5, 'H waits 2')
+    + T(X(3), 246, 'L has the priority of H here', '', A) + T(X(14.2), 246, 'time', 'e', SOFT));
+};
+FIG.npp = () => {
+  const X = t => 22 + t * 23.6, y = 20;
+  return svg(116, 'With NPP the high task waits at its arrival', lanes(y, X, [[2, 0, 1], [2, 1, 4, 1], [0, 4, 5], [0, 5, 6, 1], [0, 6, 7], [1, 7, 11], [2, 11, 12]], 14.2) + wait(y, X, 2, 4, 'H waits 2')
+    + T(X(4) + 5, y + 71, 'L cannot be preempted', '', A) + T(X(14.2), 114, 'time', 'e', SOFT));
+};
+FIG.ceil = () => svg(136, 'Ceilings of two critical sections',
+  box(4, 6, 108, 32, 'H   priority 3', B) + box(4, 50, 108, 32, 'M   priority 2', GREY) + box(4, 94, 108, 32, 'L   priority 1', A)
+  + cell(218, 76, 138, 38, `${sub('S', '1')}: C = 2`, C) + cell(218, 14, 138, 38, `${sub('S', '2')}: C = 3`, C)
+  + line([[112, 22], [218, 30]], B) + line([[112, 66], [218, 88]], GREY) + line([[112, 106], [218, 40]], A) + line([[112, 114], [218, 102]], A) + T(165, 16, 'uses', 'm', SOFT));
+
+FIG.ram = () => svg(216, 'Stack at the top grows down, heap above the static data grows up',
+  rect(110, 4, 130, 206, GREY, .14) + box(110, 22, 130, 50, 'stack', A) + box(110, 116, 130, 40, 'heap', B) + box(110, 156, 130, 40, 'static data', C)
+  + T(175, 99, 'free', 'm', SOFT) + arrow(256, 26, 256, 88, A) + T(266, 62, 'grows down', '', A) + arrow(256, 154, 256, 104, B) + T(266, 134, 'grows up', '', B)
+  + arrow(94, 208, 94, 6, SOFT) + T(84, 18, 'high', 'e', SOFT) + T(84, 208, 'low', 'e', SOFT) + T(84, 104, 'memory', 'e', SOFT) + T(84, 119, 'address', 'e', SOFT));
+
+FIG.rtos = () => {
+  const r = [['scheduler / ISR stack', C], ['heap (continued)', B], ['user thread n stack', A], ['. . .', ''], ['user thread 2 stack', A], ['user thread 1 stack', A], ['heap', B], ['timer stack', C], ['idle stack', C], ['main stack', C], ['global data', GREY], ['crash data', GREY], ['vector table (RAM copy)', GREY]];
+  return svg(234, 'RAM layout of a system with several threads',
+    r.map(([t, c], i) => c ? box(60, 2 + i * 17.8, 178, 16.6, t, c) : T(149, 12 + i * 17.8, t)).join('')
+    + arrow(46, 232, 46, 4, SOFT) + T(38, 14, 'high', 'e', SOFT) + T(38, 231, 'low', 'e', SOFT)
+    + arrow(252, 42, 252, 102, A) + T(262, 69, 'stacks', '', A) + T(262, 84, 'grow down', '', A) + arrow(252, 170, 252, 112, B) + T(262, 138, 'heap', '', B) + T(262, 153, 'grows up', '', B));
+};
+
+FIG.choose = () => svg(170, 'Decision tree for data placement',
+  cell(80, 2, 200, 26, 'Can the value change?', GREY) + arrow(120, 28, 60, 52) + T(76, 40, 'no', 'e') + arrow(240, 28, 240, 52) + T(248, 44, 'yes', '')
+  + box(4, 52, 104, 38, 'flash / ROM\n(read only)', SOFT) + cell(134, 52, 222, 26, 'RAM: how long must it live?', GREY)
+  + arrow(158, 78, 66, 114) + arrow(240, 78, 184, 114) + arrow(300, 78, 304, 114)
+  + box(4, 114, 112, 30, 'static data', C) + box(126, 114, 112, 30, 'stack', A) + box(248, 114, 108, 30, 'heap', B)
+  + T(60, 160, 'whole program', 'm', C) + T(182, 160, 'one function', 'm', A) + T(302, 160, 'new → delete', 'm', B));
+
+FIG.store = () => {
+  const rows = [['(before main)', '', ['startup', SOFT]], ['int a, b;', ['zero static', SOFT]], ['const char c = 123;', '', ['constant', B]], ['int d = 31;', ['init. static', C], ['init. value', C]], ['int main(void) {'],
+    [' int i, e;', ['stack', A]], [' char f[32];', ['stack', A]], [' int *array;', ['stack', A]], [' array=(int*)malloc(128);', ['heap', B]], [' e = d + 7;', '', ['program', A]], [' printf(', '', ['library', INK]], ['   "Hello!");', '', ['constant', B]], ['}']];
+  return svg(266, 'Where the variables, constants and code of a small C program are stored',
+    rect(184, 2, 84, 262, GREY, .14) + rect(272, 2, 86, 262, GREY, .14) + T(226, 18, 'RAM') + T(315, 18, 'Flash') + T(226, 33, 'volatile', 'm', SOFT) + T(315, 33, 'non-volatile', 'm', SOFT)
+    + rows.map(([t, a, b], i) => { const y = 39 + i * 17.2; return M(2, y + 12, t.replace(/ /g, '&#160;'), i ? INK : SOFT, 12) + (a ? box(187, y, 78, 16, a[0], a[1]) : '') + (b ? box(275, y, 80, 16, b[0], b[1]) : ''); }).join(''));
+};
+
+FIG.pyr = () => {
+  const r = [['registers', 'usually 1 CPU cycle', A], ['cache', 'static RAM', A], ['main memory', 'dynamic RAM, volatile', C], ['secondary memory', 'flash, hard disk', C], ['tertiary memory', 'tape libraries', SOFT]], w = y => 32 + y * .43, cx = 118;
+  return svg(188, 'Memory hierarchy from registers to tape', r.map(([t, u, col], i) => {
+    const y = 2 + i * 37, a = w(y), b = w(y + 34);
+    return `<polygon fill="${col}" points="${pt([[cx - a, y], [cx + a, y], [cx + b, y + 34], [cx - b, y + 34]])}"/>` + T(cx, y + 21.5, t, 'm', '#fff') + T(cx + b + 5, y + 21.5, u, '', col);
+  }).join('') + arrow(8, 4, 8, 116, SOFT) + T(15, 20, 'larger', '', SOFT) + T(15, 36, 'slower', '', SOFT) + T(15, 52, 'cheaper', '', SOFT));
+};
+
+FIG.boot = () => svg(172, 'Reset, bootloader, optional update, jump to the application',
+  cell(6, 2, 150, 26, 'power-on or reset', GREY) + arrow(81, 28, 81, 42) + box(6, 42, 150, 26, 'bootloader runs') + arrow(81, 68, 81, 82)
+  + cell(6, 82, 150, 28, 'new firmware?') + arrow(156, 96, 208, 96) + T(180, 89, 'yes') + box(208, 74, 148, 44, 'receive it, check it,\nwrite it in flash', B)
+  + arrow(81, 110, 81, 142) + T(89, 129, 'no', '') + line([[282, 118], [282, 156], [170, 156]]) + arrow(172, 156, 156, 156) + box(6, 142, 150, 28, 'start application', C));
+
+FIG.flash = () => svg(108, 'Flash memory with a bootloader part and an application part',
+  box(6, 34, 104, 44, 'bootloader') + box(112, 34, 242, 44, 'application (firmware)', C) + arrow(58, 8, 58, 33) + T(66, 22, 'reset starts here', '')
+  + line([[58, 78], [58, 96], [160, 96]]) + arrow(160, 97, 160, 79) + T(170, 100, 'then jumps here', ''));
+</script>
